@@ -19,7 +19,7 @@ import {
 import { toast } from "sonner";
 import { autoAddPompageToExcel } from "@/lib/excelExport";
 import { generatePompagePDF } from "@/lib/pdfExport";
-import { uploadPdfToDrive } from "@/lib/googleDrive";
+import { syncProjectPhotos, uploadPdfToDrive } from "@/lib/googleDrive";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -137,6 +137,7 @@ export default function PompageWizard() {
     try {
       const finalized = { ...test, status: "completed" as const };
       await savePompage(finalized);
+      const photosSynced = syncProjectPhotos(finalized).then(() => true, () => false);
       // 1. Synchronisation Google Sheets
       const { sheetsOk, sheetsError } = await autoAddPompageToExcel(finalized);
       setPublishStatus((prev) => ({
@@ -157,7 +158,10 @@ export default function PompageWizard() {
           date: finalized.date ?? "",
           reportType: "Pompage",
         });
-        if (driveResult.success) {
+        if (driveResult.success && !(await photosSynced)) {
+          setPublishStatus((prev) => ({ ...prev, drive: "error", driveUrl: driveResult.fileUrl,
+            driveError: "PDF déposé. Photos PNG en attente de synchronisation." }));
+        } else if (driveResult.success) {
           setPublishStatus((prev) => ({
             ...prev,
             drive: "ok",
@@ -269,7 +273,7 @@ export default function PompageWizard() {
             disabled={isLocked}
           />
           <ValueInput
-            label="Zone d'irrigation testée"
+            label={test.stationPompage ? "Zone d’irrigation testée — poste " + test.stationPompage : "Zone d’irrigation testée"}
             value={test.demarrage.zoneIrrigation}
             onChange={(v) => update((t) => ({ ...t, demarrage: { ...t.demarrage, zoneIrrigation: v } }))}
             placeholder="Ex: Zone 3"
@@ -460,42 +464,6 @@ export default function PompageWizard() {
     if (key === "debitmetre") {
       return (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3">
-            <ValueInput
-              label="Pression mesurée en aval du préfiltre"
-              value={test.debitmetre.avalMesuree}
-              onChange={(v) => update((t) => ({ ...t, debitmetre: { ...t.debitmetre, avalMesuree: v } }))}
-              unit="PSI"
-              type="number"
-              disabled={isLocked}
-            />
-            <ValueInput
-              label="Pression attendue en aval du préfiltre"
-              value={test.debitmetre.avalAttendue}
-              onChange={(v) => update((t) => ({ ...t, debitmetre: { ...t.debitmetre, avalAttendue: v } }))}
-              unit="PSI"
-              type="number"
-              disabled={isLocked}
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3">
-            <ValueInput
-              label="Pression PLC mesurée"
-              value={test.debitmetre.plcPressionMesuree}
-              onChange={(v) => update((t) => ({ ...t, debitmetre: { ...t.debitmetre, plcPressionMesuree: v } }))}
-              unit="PSI"
-              type="number"
-              disabled={isLocked}
-            />
-            <ValueInput
-              label="Pression PLC attendue"
-              value={test.debitmetre.plcPressionAttendue}
-              onChange={(v) => update((t) => ({ ...t, debitmetre: { ...t.debitmetre, plcPressionAttendue: v } }))}
-              unit="PSI"
-              type="number"
-              disabled={isLocked}
-            />
-          </div>
           <div className="grid grid-cols-1 gap-3">
             <ValueInput
               label="Débit PLC mesuré"
@@ -999,7 +967,7 @@ export default function PompageWizard() {
                     } else if (key === "filtreY") {
                       isComplete = !!test.filtreY.amontMesuree && !!test.filtreY.avalMesuree && !!test.filtreY.nettoyageRequis;
                     } else if (key === "debitmetre") {
-                      isComplete = !!test.debitmetre.avalMesuree && !!test.debitmetre.valeursConformes;
+                      isComplete = !!test.debitmetre.plcDebitMesure && !!test.debitmetre.valeursConformes;
                     } else if (key === "gicleurs") {
                       isComplete = test.gicleurs.inspectionVisuelle && !!test.gicleurs.gicleursDefectueux && !!test.gicleurs.fuites;
                     } else if (key === "conduiteLavage") {

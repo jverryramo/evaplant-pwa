@@ -12,6 +12,8 @@ import type { ModeOperation } from "@/lib/types";
 import { getNextPompageNumber } from "@/lib/db";
 import { toast } from "sonner";
 
+import { siteZoneCount } from "@/lib/types";
+
 export default function PompageNouveau() {
   const [, navigate] = useLocation();
   const { activeContext, savePompage } = useApp();
@@ -20,6 +22,9 @@ export default function PompageNouveau() {
   const [date, setDate] = useState(today);
   const [testedBy, setTestedBy] = useState("");
   const [zoneTeste, setZoneTeste] = useState("");
+  const [poste, setPoste] = useState<"" | "NLHP" | "EHP">("");
+  const moose = /moose\s*creek/i.test(activeContext?.site ?? "");
+  const zones = siteZoneCount(activeContext?.site ?? "");
   const [modeOperation, setModeOperation] = useState<ModeOperation>("irrigation");
   const [loading, setLoading] = useState(false);
 
@@ -29,6 +34,7 @@ export default function PompageNouveau() {
   }
 
   const handleCreate = async () => {
+    if (moose && !poste) { toast.error("Choisissez le poste de pompage"); return; }
     if (!testedBy.trim()) {
       toast.error("Veuillez indiquer le nom de l'intervenant");
       return;
@@ -53,6 +59,7 @@ export default function PompageNouveau() {
         date,
         testNumber
       );
+      if (moose && poste) test.stationPompage = poste;
       test.status = "in_progress";
       await savePompage(test);
       toast.success(`Test #${testNumber} créé`);
@@ -114,16 +121,23 @@ export default function PompageNouveau() {
             <Droplets size={12} className="inline mr-1" />
             Zone testée
           </label>
-          <input
+          {zones ? <select className="w-full p-2" value={zoneTeste} onChange={(e) => setZoneTeste(e.target.value)}>
+            <option value="">Sélectionner une zone</option>
+            {Array.from({ length: zones }, (_, i) => <option key={i}>Zone {i+1}</option>)}
+          </select> : <input
             type="text"
             value={zoneTeste}
             onChange={(e) => setZoneTeste(e.target.value)}
             placeholder="Ex: Zone 3, Zone 1-2..."
             className="w-full rounded-lg px-3 py-2.5 text-sm border focus:outline-none"
             style={{ borderColor: "#DDCCBF" }}
-          />
+          />}
         </div>
 
+        {moose && <label className="terrain-card block p-4">Poste de pompage
+          <select className="block w-full p-2" value={poste} onChange={(e) => setPoste(e.target.value as typeof poste)}>
+            <option value="">Sélectionner un poste</option><option>NLHP</option><option>EHP</option>
+          </select></label>}
         {/* Mode d'opération */}
         <div className="terrain-card p-4">
           <label className="block text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: "#8A7049" }}>

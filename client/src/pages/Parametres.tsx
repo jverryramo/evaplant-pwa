@@ -1,3 +1,4 @@
+import { donneesTournee } from "@/lib/types";
 // ============================================================
 // Parametres — Panneau de configuration
 // Gestion des listes Client/Site/Système + Export Excel
@@ -236,7 +237,8 @@ export default function Parametres() {
         });
 
         // Entretiens tensiomètres
-        r.entretiensTensiometres.forEach((t) => {
+        if (r.terrainVersion === 2) Object.assign(baseRow, donneesTournee(r));
+        else r.entretiensTensiometres.forEach((t) => {
           baseRow[`Entretien T${t.tensiometreNum} — Manomètre (kPa)`] = t.tensionManometre;
           baseRow[`Entretien T${t.tensiometreNum} — PLC (kPa)`] = t.tensionPLC;
           baseRow[`Entretien T${t.tensiometreNum} — Algicide`] = t.algicideRequis;
@@ -267,6 +269,7 @@ export default function Parametres() {
         "Date": t.date,
         "Effectué par": t.testedBy,
         "Zone testée": t.zoneTeste,
+        "Poste de pompage": t.stationPompage ?? "",
         "Mode opération": t.modeOperation,
         "Résultats conformes": t.resultatsConformes,
         "Filtre Y — Pression amont mesurée (PSI)": t.filtreY.amontMesuree,
@@ -401,7 +404,7 @@ export default function Parametres() {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm font-semibold" style={{ color: "#166534" }}>Mettre à jour l'app</div>
-              <div className="text-xs mt-0.5" style={{ color: "#15803D" }}>Evaplant — v1.6.1</div>
+              <div className="text-xs mt-0.5" style={{ color: "#15803D" }}>Evaplant — v1.7.0</div>
             </div>
             <button
               onClick={async () => {
@@ -459,7 +462,7 @@ export default function Parametres() {
         {/* Infos version */}
         <div className="text-center pt-4">
           <p className="text-xs text-gray-400">
-            Evaplant Opérations Terrain — v1.6.1
+            Evaplant Opérations Terrain — v1.7.0
           </p>
           <p className="text-xs text-gray-300 mt-0.5">
             Données stockées localement sur cet appareil

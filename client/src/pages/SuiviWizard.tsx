@@ -32,10 +32,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { autoAddSuiviToExcel } from "@/lib/excelExport";
 import { generateSuiviPDF } from "@/lib/pdfExport";
-import { uploadPdfToDrive } from "@/lib/googleDrive";
+import { syncProjectPhotos, uploadPdfToDrive } from "@/lib/googleDrive";
 
 // Générer les étapes dynamiquement selon la configuration
-function buildSteps(nombreZones: number, nombreTensiometres: number) {
+function buildSteps(nombreZones: number, nombreTensiometres: number, modern: boolean) {
   const steps = [
     { id: 1, title: "(1.1.1.3) Poste de pompage", key: "postePompage" },
     { id: 2, title: "(1.1.1.4) Poste de contrôle", key: "posteControle" },
@@ -48,7 +48,8 @@ function buildSteps(nombreZones: number, nombreTensiometres: number) {
   let nextId = 7;
 
   // Pages entretien tensiomètres (1 par tensiomètre)
-  for (let t = 1; t <= nombreTensiometres; t++) {
+  if (modern) steps.push({ id: nextId++, title: "Entretien des tensiomètres", key: "entretienNote" });
+  for (let t = 1; !modern && t <= nombreTensiometres; t++) {
     const zone = Math.ceil(t / 2);
     steps.push({
       id: nextId++,
@@ -66,8 +67,11 @@ function buildSteps(nombreZones: number, nombreTensiometres: number) {
     });
   }
 
-  // Pages vannes lavage (1 par zone)
-  for (let z = 1; z <= nombreZones; z++) {
+  if (modern) {
+    steps.push({ id: nextId++, title: "Vanne de purge du système", key: "purge" });
+    steps.push({ id: nextId++, title: "Prélèvement et échantillonnage", key: "prelevement" });
+  }
+  for (let z = 1; !modern && z <= nombreZones; z++) {
     steps.push({
       id: nextId++,
       title: `(1.1.1.11) Vanne de lavage — Zone ${z}`,
@@ -122,7 +126,7 @@ export default function SuiviWizard() {
     const found = suiviReports.find((r) => r.id === params.id);
     if (found) {
       setReport(found);
-      setSteps(buildSteps(found.config.nombreZones, found.config.nombreTensiometres));
+      setSteps(buildSteps(found.config.nombreZones, found.config.nombreTensiometres, found.terrainVersion === 2));
       setConfigZones(found.config.nombreZones);
       setConfigDate(found.config.date);
       setConfigCreatedBy(found.config.createdBy);
@@ -157,6 +161,7 @@ export default function SuiviWizard() {
     try {
       const finalized = { ...report, status: "completed" as const };
       await saveSuivi(finalized);
+      const photosSynced = syncProjectPhotos(finalized).then(() => true, () => false);
 
       // 1. Synchronisation Google Sheets
       const { sheetsOk, sheetsError } = await autoAddSuiviToExcel(finalized);
@@ -179,7 +184,10 @@ export default function SuiviWizard() {
           date: finalized.config?.date ?? "",
           reportType: "Suivi",
         });
-        if (driveResult.success) {
+        if (driveResult.success && !(await photosSynced)) {
+          setPublishStatus((prev) => ({ ...prev, drive: "error", driveUrl: driveResult.fileUrl,
+            driveError: "PDF déposé. Photos PNG en attente de synchronisation." }));
+        } else if (driveResult.success) {
           setPublishStatus((prev) => ({
             ...prev,
             drive: "ok",
@@ -254,7 +262,7 @@ export default function SuiviWizard() {
       },
     };
     setReport(updatedReport);
-    setSteps(buildSteps(configZones, newTensiometres));
+    setSteps(buildSteps(configZones, newTensiometres, report.terrainVersion === 2));
     await saveSuivi(updatedReport);
     setShowConfig(false);
     setCurrentStep(1);
@@ -309,12 +317,12 @@ export default function SuiviWizard() {
             <div className="flex items-center justify-between gap-4">
               <div className="flex-1">
                 <div className="font-semibold text-sm text-gray-900">(1.1.1.1) Nombre de zones</div>
-                <div className="text-xs text-gray-500 mt-0.5">Génère 1 page vanne irrigation + 1 page vanne lavage par zone</div>
+                <div className="text-xs text-gray-500 mt-0.5">Nombre de zones du rapport</div>
               </div>
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setConfigZones((z) => Math.max(1, z - 1))}
-                  disabled={configZones <= 1}
+                  disabled={configZones <= 1 || report.terrainVersion === 2}
                   className="w-10 h-10 rounded-xl flex items-center justify-center font-bold transition-all active:scale-90 disabled:opacity-30"
                   style={{ background: "#DDCCBF", color: "#003D39" }}
                 >
@@ -323,7 +331,7 @@ export default function SuiviWizard() {
                 <span className="w-10 text-center font-bold text-xl" style={{ color: "#003D39" }}>{configZones}</span>
                 <button
                   onClick={() => setConfigZones((z) => Math.min(20, z + 1))}
-                  disabled={configZones >= 20}
+                  disabled={configZones >= 20 || report.terrainVersion === 2}
                   className="w-10 h-10 rounded-xl flex items-center justify-center font-bold transition-all active:scale-90 disabled:opacity-30"
                   style={{ background: "#003D39", color: "#DCF21E" }}
                 >
@@ -615,6 +623,31 @@ export default function SuiviWizard() {
       );
     }
 
+    if (key === "entretienNote") {
+      return <TextAreaField label="Entretien des tensiomètres — commentaire si nécessaire"
+        value={report.entretienNote ?? ""} disabled={isLocked}
+        onChange={(entretienNote) => update((r) => ({ ...r, entretienNote }))} />;
+    }
+    if (key === "purge") {
+      return <YesNoRadio label="L’actionneur de la vanne de purge fonctionne-t-il ?"
+        value={report.purge ?? ""} disabled={isLocked}
+        onChange={(purge) => update((r) => ({ ...r, purge }))} />;
+    }
+    if (key === "prelevement") {
+      const sample = report.prelevement ?? { fait: "", date: report.config.date, type: "", personne: "", labo: "", notes: "" };
+      const save = (fields: Partial<typeof sample>) =>
+        update((r) => ({ ...r, prelevement: { ...sample, ...r.prelevement, ...fields } }));
+      return <div className="space-y-4">
+        <YesNoRadio label="Un prélèvement a-t-il été effectué ?" value={sample.fait}
+          disabled={isLocked} onChange={(fait) => save({ fait })} />
+        {sample.fait === "oui" && ([
+          ["date", "Date du prélèvement"], ["type", "Type d’échantillon"], ["personne", "Prélevé par"],
+          ["labo", "Laboratoire destinataire"], ["notes", "Commentaires"]
+        ] as const).map(([field, label]) => <label key={field} className="block">{label}
+          <input className="block w-full rounded border p-2" type={field === "date" ? "date" : "text"}
+            value={sample[field]} disabled={isLocked} onChange={(e) => save({ [field]: e.target.value })} /></label>)}
+      </div>;
+    }
     // ── Entretien Tensiomètre (dynamique) ──
     if (key.startsWith("entretienTensiometre_")) {
       const idx = parseInt(key.split("_")[1]);
@@ -754,7 +787,7 @@ export default function SuiviWizard() {
           >
             Zone {v.zoneNum}
           </div>
-          <CheckboxField
+          {report.terrainVersion !== 2 && <><CheckboxField
             label="Ouverture et fermeture en mode manuel de la vanne ✓"
             checked={v.ouvertureFermetureManuelle}
             onChange={(val) => {
@@ -774,6 +807,7 @@ export default function SuiviWizard() {
             }}
             disabled={isLocked}
           />
+          </>}
           <YesNoRadio
             label="La vanne fonctionne bien ?"
             value={v.fonctionne}
@@ -1281,6 +1315,12 @@ export default function SuiviWizard() {
                       isComplete = !!report.debitmetre.messagesErreur && !!report.debitmetre.volumeCumulActuel;
                     } else if (key === "pluviometre") {
                       isComplete = report.pluviometre.inspectionVisuelle && !!report.pluviometre.nettoyageRequis;
+                    } else if (key === "entretienNote") {
+                      isComplete = true;
+                    } else if (key === "purge") {
+                      isComplete = !!report.purge;
+                    } else if (key === "prelevement") {
+                      isComplete = !!report.prelevement?.fait;
                     } else if (key.startsWith("entretienTensiometre_")) {
                       const idx = parseInt(key.split("_")[1]);
                       const t = report.entretiensTensiometres?.[idx];

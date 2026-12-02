@@ -6,9 +6,67 @@
 // Dossier Drive : RAPPORTS_EVAPLANT_V2 / <site> (un dossier par site)
 // ============================================================
 
+import { getPompageTest, getSuiviReport } from "./db";
+import type { AnnotatedPhoto, PompageTest, SuiviReport } from "./types";
+
 const APPS_SCRIPT_URL =
   import.meta.env.VITE_APPS_SCRIPT_URL ??
   "https://script.google.com/macros/s/AKfycbyVIkNEFUN3xtdmjlGGoyNlYvtFTHYF_LkrZCbRo_ac0DEqTt2BOjMclyzD5IQhw5aA/exec";
+
+const PHOTO_JOB = "evaplant:photos:";
+const running = new Map<string, Promise<void>>();
+
+function collectPhotos(value: unknown): AnnotatedPhoto[] {
+  if (!value || typeof value !== "object") return [];
+  if ("dataUrl" in value && typeof value.dataUrl === "string" && "id" in value) {
+    return [value as AnnotatedPhoto];
+  }
+  return Object.values(value).flatMap(collectPhotos);
+}
+
+async function uploadPhotos(record: SuiviReport | PompageTest) {
+  const photos = collectPhotos(record);
+  for (const photo of photos) {
+    const image = new Image();
+    image.src = photo.dataUrl;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Conversion PNG indisponible");
+    context.drawImage(image, 0, 0);
+    const result = await fetch(APPS_SCRIPT_URL, {
+      method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({ action: "uploadPhotoPng", site: record.context.site,
+        recordId: record.id, photoId: photo.id, base64: canvas.toDataURL("image/png").split(",")[1] }),
+    });
+    const ack = await result.json();
+    if (!result.ok || ack.status !== "success" || ack.photoId !== photo.id) {
+      throw new Error("Photos PNG en attente de confirmation par Google Drive.");
+    }
+  }
+}
+
+export function syncProjectPhotos(record: SuiviReport | PompageTest): Promise<void> {
+  if (!collectPhotos(record).length) return Promise.resolve();
+  const key = PHOTO_JOB + record.id;
+  const previous = running.get(key);
+  if (previous) return previous;
+  localStorage.setItem(key, "reportNumber" in record ? "suivi" : "pompage");
+  const job = uploadPhotos(record).then(() => localStorage.removeItem(key)).finally(() => running.delete(key));
+  running.set(key, job);
+  return job;
+}
+
+export async function retryPendingPhotos() {
+  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PHOTO_JOB))) {
+    const id = key.slice(PHOTO_JOB.length);
+    const record = localStorage.getItem(key) === "suivi" ? await getSuiviReport(id) : await getPompageTest(id);
+    if (record) await syncProjectPhotos(record).catch(() => {});
+    else localStorage.removeItem(key);
+  }
+}
 
 export type DriveUploadResult =
   | { success: true; fileId: string; fileUrl: string; filename: string; folderName: string }

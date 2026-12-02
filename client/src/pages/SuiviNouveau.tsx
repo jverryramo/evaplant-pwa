@@ -65,12 +65,16 @@ function NumericStepper({
   );
 }
 
+import { siteZoneCount } from "@/lib/types";
+
 export default function SuiviNouveau() {
   const [, navigate] = useLocation();
   const { activeContext, saveSuivi } = useApp();
 
   const today = new Date().toISOString().split("T")[0];
-  const [nombreZones, setNombreZones] = useState(4);
+  const [customZones, setNombreZones] = useState(4);
+  const preset = siteZoneCount(activeContext?.site ?? "");
+  const nombreZones = preset ?? customZones;
   const [date, setDate] = useState(today);
   const [createdBy, setCreatedBy] = useState("");
   const [loading, setLoading] = useState(false);
@@ -105,6 +109,7 @@ export default function SuiviNouveau() {
         },
         reportNumber
       );
+      report.terrainVersion = 2;
       report.status = "in_progress";
       await saveSuivi(report);
       toast.success(`Rapport #${reportNumber} créé`);
@@ -164,14 +169,14 @@ export default function SuiviNouveau() {
         </div>
 
         {/* Nombre de zones */}
-        <NumericStepper
+        {preset ? <div className="terrain-card p-4">{preset} zones d’irrigation</div> : <NumericStepper
           label="(1.1.1.1) Nombre de zones"
           value={nombreZones}
           onChange={setNombreZones}
           min={1}
           max={20}
-          description="Génère 1 page vanne irrigation + 1 page vanne lavage par zone"
-        />
+          description="Une vanne d’irrigation par zone"
+        />}
 
         {/* Nombre de tensiomètres (calculé automatiquement) */}
         <div className="terrain-card p-4">
@@ -203,31 +208,11 @@ export default function SuiviNouveau() {
           </div>
           <div className="space-y-1.5 text-xs text-gray-600">
             <div className="flex justify-between">
-              <span>Pages fixes (pompage, contrôle, PLC, etc.)</span>
-              <span className="font-semibold">7</span>
+              <span>Vannes d’irrigation</span><span>{nombreZones}</span>
             </div>
             <div className="flex justify-between">
-              <span>Pages tensiomètres (entretien)</span>
-              <span className="font-semibold">{nombreTensiometres}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Pages vannes d'irrigation</span>
-              <span className="font-semibold">{nombreZones}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Pages vannes de lavage</span>
-              <span className="font-semibold">{nombreZones}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Pages finales (santé, présence, etc.)</span>
-              <span className="font-semibold">6</span>
-            </div>
-            <div
-              className="flex justify-between font-bold pt-2 border-t"
-              style={{ borderColor: "#DDCCBF", color: "#003D39" }}
-            >
               <span>Total des étapes</span>
-              <span>{7 + nombreTensiometres + nombreZones + nombreZones + 6}</span>
+              <span>{16 + nombreZones}</span>
             </div>
           </div>
         </div>

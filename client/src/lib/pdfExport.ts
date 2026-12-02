@@ -1,3 +1,4 @@
+import { donneesTournee } from "@/lib/types";
 // ============================================================
 // pdfExport.ts — Génération PDF par rapport (jsPDF)
 // Design v2 : mise en page épurée, charte Ramo, sans bandes beiges
@@ -6,6 +7,7 @@
 import type { SuiviReport, PompageTest, AnnotatedPhoto } from "./types";
 
 // Lazy-loaded modules (chargés uniquement lors de la génération PDF)
+type jsPDF = import("jspdf").jsPDF;
 let jsPDF: typeof import("jspdf").default;
 let autoTable: typeof import("jspdf-autotable").default;
 
@@ -460,7 +462,11 @@ export async function generateSuiviPDF(report: SuiviReport): Promise<PdfResult> 
   y = await insertPhotos(doc, report.pluviometre.photos, y, addHeaderFooter);
 
   // ── 1.1.1.9 Entretien tensiomètres ──────────────────────────
-  for (const t of report.entretiensTensiometres) {
+  if (report.terrainVersion === 2) {
+    y = await checkPage(y, 85);
+    y = sectionTitle(doc, "Entretien, purge et prélèvement", y);
+    y = dataTable(doc, Object.entries(donneesTournee(report)), y);
+  } else for (const t of report.entretiensTensiometres) {
     y = await checkPage(y, 50);
     y = sectionTitle(doc, `1.1.1.9 — Entretien Tensiomètre ${t.tensiometreNum} — Zone ${t.zoneNum}`, y);
     y = dataTable(doc, [
@@ -485,7 +491,7 @@ export async function generateSuiviPDF(report: SuiviReport): Promise<PdfResult> 
   }
 
   // ── 1.1.1.11 Vannes lavage ───────────────────────────────────
-  for (const v of report.vannesLavage) {
+  if (report.terrainVersion !== 2) for (const v of report.vannesLavage) {
     y = await checkPage(y, 35);
     y = sectionTitle(doc, `1.1.1.11 — Vanne de lavage — Zone ${v.zoneNum}`, y);
     y = dataTable(doc, [
@@ -618,6 +624,7 @@ export async function generatePompagePDF(test: PompageTest): Promise<PdfResult> 
     ["Date", test.date],
     ["Effectué par", test.testedBy],
     ["Zone testée", test.zoneTeste],
+    ["Poste de pompage", test.stationPompage ?? "—"],
     ["Mode opération", test.modeOperation === "irrigation" ? "Irrigation" : "Lavage"],
     ["Statut", STATUS_FR[test.status] ?? test.status],
     ["Résultats conformes", fr(test.resultatsConformes)],

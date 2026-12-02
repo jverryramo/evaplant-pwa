@@ -69,6 +69,7 @@ function doPost(e) {
     var payload = JSON.parse(rawBody);
 
     // ── Upload PDF ──
+    if (payload.action === "uploadPhotoPng") return saveProjectPng(payload);
     if (payload.action === "uploadPdf") {
       return handleUploadPdf(payload);
     }
@@ -288,6 +289,31 @@ function handleUploadPdf(payload) {
 }
 
 // ── Helpers Drive REST API ──────────────────────────────────
+
+function saveProjectPng(payload) {
+  if (!/^[a-zA-Z0-9_-]{1,90}$/.test(payload.recordId) ||
+      !/^[a-zA-Z0-9_-]{1,90}$/.test(payload.photoId) ||
+      typeof payload.base64 !== "string" || payload.base64.indexOf("iVBORw0KGgo") !== 0 ||
+      payload.base64.length > 24000000) throw new Error("Photo PNG invalide.");
+  var site = String(payload.site || "").replace(/[^a-zA-Z0-9-]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+  if (!site) throw new Error("Site requis.");
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var token = ScriptApp.getOAuthToken();
+    var root = driveGetOrCreateFolder(RAPPORTS_FOLDER_NAME, EVAPLANT_FOLDER_ID, token);
+    var project = driveGetOrCreateFolder(site, root, token);
+    var folderId = driveGetOrCreateFolder("Photos", project, token);
+    var name = payload.recordId + "_" + payload.photoId + ".png";
+    var folder = DriveApp.getFolderById(folderId);
+    if (!folder.getFilesByName(name).hasNext()) {
+      driveUploadFile(name, "image/png", Utilities.base64Decode(payload.base64), folderId, token);
+    }
+    return jsonResponse({ status: "success", photoId: payload.photoId });
+  } finally {
+    lock.releaseLock();
+  }
+}
 
 function driveGetOrCreateFolder(name, parentId, token) {
   // Chercher un dossier existant

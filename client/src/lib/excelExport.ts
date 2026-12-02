@@ -1,3 +1,4 @@
+import { donneesTournee } from "@/lib/types";
 // ============================================================
 // excelExport.ts — Gestion de l'Excel cumulatif automatique
 // Chaque rapport finalisé est ajouté automatiquement au fichier
@@ -138,7 +139,8 @@ export function buildSuiviRow(r: SuiviReport): Record<string, unknown> {
   });
 
   // 1.1.1.4 Entretiens tensiomètres (colonnes dynamiques par numéro)
-  r.entretiensTensiometres.forEach((t) => {
+  if (r.terrainVersion === 2) Object.assign(row, donneesTournee(r));
+  else r.entretiensTensiometres.forEach((t) => {
     row[`1.1.1.4 Entretien T${t.tensiometreNum} — Tension manometère (kPa)`] = t.tensionManometre;
     row[`1.1.1.4 Entretien T${t.tensiometreNum} — Tension PLC (kPa)`] = t.tensionPLC;
     row[`1.1.1.4 Entretien T${t.tensiometreNum} — Algicide requis`] = fr(t.algicideRequis);
@@ -151,7 +153,7 @@ export function buildSuiviRow(r: SuiviReport): Record<string, unknown> {
   });
 
   // 1.1.1.12 Vannes lavage (colonnes dynamiques par zone)
-  r.vannesLavage.forEach((v) => {
+  if (r.terrainVersion !== 2) r.vannesLavage.forEach((v) => {
     row[`1.1.1.12 Vanne lavage Z${v.zoneNum} — Fonctionne`] = fr(v.fonctionne);
   });
 
@@ -195,6 +197,7 @@ export function buildPompageRow(t: PompageTest): Record<string, unknown> {
     "Date": t.date,
     "Effectué par": t.testedBy,
     "Zone testée": t.zoneTeste,
+    "Poste de pompage": t.stationPompage ?? "",
     "Mode": t.modeOperation === "irrigation" ? "Irrigation" : "Lavage",
     "Résultats conformes": fr(t.resultatsConformes),
 

@@ -200,7 +200,18 @@ export interface PresenceAutres {
 }
 
 // Rapport de suivi complet
+export function siteZoneCount(site: string): number | undefined {
+  const name = site.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/^p\d{2}-?\d+[\s_—–-]*/, "").replace(/[^a-z]/g, "");
+  return ({ saintlambert: 4, saintlambertdelauzon: 4, neuville: 6, saintesophienord: 8,
+    saintesophiesud: 7, saintnicephore: 8, moosecreek: 6 } as Record<string, number>)[name];
+}
+
 export interface SuiviReport {
+  terrainVersion?: number;
+  entretienNote?: string;
+  purge?: YesNoNA;
+  prelevement?: { fait: YesNoNA; date: string; type: string; personne: string; labo: string; notes: string };
   id: string;
   reportNumber: string; // ex: "0001"
   status: ReportStatus;
@@ -330,7 +341,22 @@ export interface PompageFinalisation {
 }
 
 // Test de pompage complet
+export function donneesTournee(r: SuiviReport): Record<string, string> {
+  const s = r.prelevement;
+  return {
+    "Entretien des tensiomètres": r.entretienNote ?? "",
+    "Test de l’actionneur de purge": r.purge ?? "",
+    "Prélèvement effectué": s?.fait ?? "",
+    ...(s?.fait === "oui" ? { "Date de prélèvement": s.date, "Type d’échantillon": s.type,
+      "Prélevé par": s.personne, "Laboratoire destinataire": s.labo, "Notes de prélèvement": s.notes } : {}),
+  };
+}
+
 export interface PompageTest {
+  syncedToDrive?: boolean;
+  driveFileUrl?: string;
+  driveFilename?: string;
+  stationPompage?: "NLHP" | "EHP";
   id: string;
   testNumber: string; // ex: "0001"
   status: ReportStatus;
