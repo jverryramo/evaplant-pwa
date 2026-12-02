@@ -404,26 +404,27 @@ export default function Parametres() {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm font-semibold" style={{ color: "#166534" }}>Mettre à jour l'app</div>
-              <div className="text-xs mt-0.5" style={{ color: "#15803D" }}>Evaplant — v1.7.0</div>
+              <div className="text-xs mt-0.5" style={{ color: "#15803D" }}>Evaplant — v1.7.1</div>
             </div>
             <button
               onClick={async () => {
                 try {
-                  // 1. Vider tous les caches du navigateur (Workbox inclus)
-                  if ('caches' in window) {
-                    const keys = await caches.keys();
-                    await Promise.all(keys.map((k) => caches.delete(k)));
+                  if (!navigator.onLine) {
+                    toast.info("Reconnecte-toi à Internet pour vérifier les mises à jour.");
+                    return;
                   }
-                  // 2. Désinscrire tous les Service Workers
-                  if ('serviceWorker' in navigator) {
-                    const regs = await navigator.serviceWorker.getRegistrations();
-                    await Promise.all(regs.map((r) => r.unregister()));
+                  const registration = await navigator.serviceWorker?.getRegistration("/");
+                  if (!registration) {
+                    window.location.assign("/");
+                    return;
                   }
-                } catch (e) {
-                  console.warn('Update cleanup error:', e);
+                  await registration.update();
+                  toast.info(registration.installing || registration.waiting
+                    ? "Mise à jour en cours…"
+                    : "L’application est à jour.");
+                } catch {
+                  toast.error("Vérification impossible. Réessaie avec une connexion Internet.");
                 }
-                // 3. Recharger en vidant le cache HTTP
-                window.location.reload();
               }}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-95"
               style={{ background: "#003D39", color: "#DCF21E" }}
@@ -462,7 +463,7 @@ export default function Parametres() {
         {/* Infos version */}
         <div className="text-center pt-4">
           <p className="text-xs text-gray-400">
-            Evaplant Opérations Terrain — v1.7.0
+            Evaplant Opérations Terrain — v1.7.1
           </p>
           <p className="text-xs text-gray-300 mt-0.5">
             Données stockées localement sur cet appareil

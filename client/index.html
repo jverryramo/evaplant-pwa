@@ -2,6 +2,13 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Restore a terrain route after GitHub Pages served its static 404.
+      const route = new URLSearchParams(location.search).get("evaplantRoute");
+      if (location.pathname === "/" && route && /^\/(?:parametres|operations|contacts|suivi|pompage)(?:[/?#]|$)/.test(route)) {
+        history.replaceState(null, "", route);
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
     <title>Evaplant — Opérations Terrain</title>
     <meta name="description" content="Application de suivi des opérations terrain Evaplant (Ramo)" />

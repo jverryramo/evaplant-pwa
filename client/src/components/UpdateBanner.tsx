@@ -12,7 +12,14 @@ export function UpdateBanner() {
 
     // Quand le SW prend le contrôle (après skipWaiting + clientsClaim),
     // recharger la page pour charger le nouveau code
+    let previous = navigator.serviceWorker.controller;
+    let reloading = false;
     const handleControllerChange = () => {
+      const current = navigator.serviceWorker.controller;
+      const replacing = previous && current && current !== previous;
+      previous = current;
+      if (!replacing || reloading) return;
+      reloading = true;
       window.location.reload();
     };
 
